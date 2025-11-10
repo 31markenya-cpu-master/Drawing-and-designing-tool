@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Designer — Templates + Drawing</title>
+<style>
+  :root{
+    --bg:#0f1724; --panel:#0b1220; --muted:#99a3b2; --accent:#7c3aed;
+    --glass: rgba(255,255,255,0.04);
+  }
+  html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;}
+  body{display:flex;gap:12px;background:linear-gradient(180deg,#071028 0%, #071827 100%);color:#e6eef8;padding:16px;box-sizing:border-box;}
+  .sidebar{width:360px;background:var(--panel);border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(2,6,23,0.6);display:flex;flex-direction:column;gap:12px}
+  .title{font-size:18px;font-weight:600;margin-bottom:6px}
+  label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+  .row{display:flex;gap:8px;align-items:center}
+  button{
+    background:var(--glass);border:1px solid rgba(255,255,255,0.03);padding:8px 10px;border-radius:8px;color:#e6eef8;cursor:pointer;
+  }
+  button.primary{background:linear-gradient(90deg,var(--accent),#5b21b6);}
+  .tools{display:flex;flex-wrap:wrap;gap:8px}
+  .canvas-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:8px}
+  .stage{position:relative;width:100%;max-width:1200px;height:720px;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 12px 40px rgba(2,6,23,0.6);display:flex;align-items:center;justify-content:center}
+  .stage .layer-canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .layers{background:rgba(0,0,0,0.05);border-radius:8px;padding:10px;max-height:280px;overflow:auto}
+  .layer-item{display:flex;align-items:center;justify-content:space-between;padding:8px;border-radius:6px;margin-bottom:6px;background:transparent}
+  .layer-item.active{outline:2px solid rgba(124,58,237,0.15);background:linear-gradient(90deg, rgba(124,58,237,0.06), transparent)}
+  .small{font-size:12px;color:var(--muted)}
+  input[type="file"]{display:none}
+  .toolbar{display:flex;gap:6px;align-items:center}
+  .handle{width:12px;height:12px;border-radius:2px;background:rgba(255,255,255,0.6);border:1px solid rgba(0,0,0,0.2)}
+  .flex{flex:1}
+  .muted{color:var(--muted)}
+  footer{font-size:12px;color:var(--muted);margin-top:auto}
+  .btn-sm{padding:6px 8px;font-size:13px;border-radius:6px}
+  select,input,button{outline:none}
+  .template-preview{height:46px;width:46px;border-radius:6px;object-fit:cover;border:1px solid rgba(255,255,255,0.05)}
+  .layer-controls button{margin-left:6px}
+  .kbd{background:rgba(255,255,255,0.04);padding:6px;border-radius:6px;font-size:12px}
+</style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="title">Designer — Templates & Drawing</div>
+      <div class="small muted">Advanced single-file app. No external libraries.</div>
+    </div>
+
+    <div>
+      <label>Tools</label>
+      <div class="tools">
+        <button id="tool-pen" class="btn-sm">Pen</button>
+        <button id="tool-eraser" class="btn-sm">Eraser</button>
+        <button id="tool-rect" class="btn-sm">Rect</button>
+        <button id="tool-circle" class="btn-sm">Circle</button>
+        <button id="tool-move" class="btn-sm">Move</button>
+        <button id="tool-select" class="btn-sm">Select</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div style="flex:1">
+        <label>Color</label>
+        <input id="color" type="color" value="#0b75ff" style="width:100%;height:40px;border-radius:8px;border:none;padding:4px"/>
+      </div>
+      <div style="width:80px">
+        <label>Size</label>
+        <input id="size" type="range" min="1" max="60" value="6" style="width:100%"/>
+        <div class="small muted" id="size-val">6</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="controls">
+        <button id="undo" class="btn-sm">Undo</button>
+        <button id="redo" class="btn-sm">Redo</button>
+        <button id="clear" class="btn-sm">Clear Drawing</button>
+      </div>
+    </div>
+
+    <div>
+      <label>Templates</label>
+      <div class="row" style="gap:6px">
+        <select id="builtin-select" style="flex:1;padding:8px;border-radius:8px;background:transparent;color:inherit;border:1px solid rgba(255,255,255,0.03)">
+          <option value="">— built-in templates —</option>
+          <option value="grid">Grid (Wireframe)</option>
+          <option value="card">Card layout</option>
+          <option value="poster">Poster</option>
+        </select>
+        <input id="tmpl-file" type="file" accept="image/*"/>
+        <button id="add-template" class="btn-sm">Add</button>
+      </div>
+      <div class="small muted" style="margin-top:6px">Templates become image layers you can move/resize.</div>
+    </div>
+
+    <div>
+      <label>Layers</label>
+      <div class="layers" id="layers-list" aria-live="polite"></div>
+      <div style="display:flex;gap:8px;margin-top:8px" class="layer-controls">
+        <button id="bring-up" class="btn-sm">Up</button>
+        <button id="send-down" class="btn-sm">Down</button>
+        <button id="hide-toggle" class="btn-sm">Hide/Show</button>
+        <button id="delete-layer" class="btn-sm">Delete</button>
+      </div>
+    </div>
+
+    <div>
+      <label>Save / Export</label>
+      <div class="row" style="gap:8px">
+        <button id="save-template" class="primary">Save Template</button>
+        <button id="load-template" class="btn-sm">Load Template</button>
+        <button id="export-png" class="btn-sm">Export PNG</button>
+      </div>
+      <div class="small muted" style="margin-top:6px">Saved templates stored in your browser (localStorage).</div>
+    </div>
+
+    <footer>
+      <div class="small muted">Tips: Drag image layers to move. Resize with handles. Use Move tool to manipulate layers.</div>
+      <div style="margin-top:8px" class="small muted">Shortcuts: Undo = Ctrl/Cmd+Z, Redo = Ctrl/Cmd+Y or Shift+Ctrl/Cmd+Z</div>
+    </footer>
+  </aside>
+
+  <main class="canvas-wrap">
+    <div class="stage" id="stage" tabindex="0">
+      <!-- Image and drawing canvases stacked -->
+      <!-- We'll programmatically create canvases for each layer -->
+    </div>
+  </main>
+
+<script>
+/* Designer app JS — single-file
+   Features:
+   - layer management (image layers + single drawing layer)
+   - drawing with undo/redo (stroke-based)
+   - image/template upload and built-in templates
+   - image layer drag & resize with simple handles
+   - export to PNG, save/load templates in localStorage
+*/
+
+// ---------- Utilities ----------
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const stage = $('#stage');
+const layersListEl = $('#layers-list');
+
+let state = {
+  width: 1200, height: 720,
+  layers: [], // each: {id, type:'image'|'drawing', canvas, ctx, visible, order, meta}
+  activeLayerId: null,
+  tool: 'pen',
+  color: '#0b75ff',
+  size: 6,
+  drawingHistory: [], // stack of strokes for drawing layer
+  redoStack: [],
+  isPointerDown: false,
+  pointerStart: null,
+  guidedTransform: null
+};
+
+function makeId(prefix='l'){return prefix+Math.random().toString(36).slice(2,9)}
+
+// ensure stage size
+function setupStage(){
+  stage.style.width = state.width+'px';
+  stage.style.height = state.height+'px';
+  stage.innerHTML = ''; // clear canvases
+  // rebuild canvases in order
+  state.layers.sort((a,b)=>a.order-b.order).forEach(layer=>{
+    stage.appendChild(layer.canvas);
+  });
+}
+function createLayerEl(layer){
+  const el = document.createElement('div');
+  el.className = 'layer-item'+(state.activeLayerId===layer.id?' active':'');
+  el.dataset.id = layer.id;
+  el.innerHTML = `
+      <div style="display:flex;gap:8px;align-items:center">
+        ${layer.type==='image'? `<img class="template-preview" src="${layer.meta.thumb||layer.meta.src}" alt="">` : `<div class="kbd" style="width:46px;height:46px;display:flex;align-items:center;justify-content:center">DRAW</div>`}
+        <div>
+          <div style="font-weight:600">${layer.type==='image' ? (layer.meta.name||'Image') : 'Drawing'}</div>
+          <div class="small muted">id: ${layer.id}</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <input type="checkbox" data-id="${layer.id}" ${layer.visible?'checked':''} title="Toggle visibility"/>
+      </div>
+  `;
+  return el;
+}
+
+// ---------- Layer creation ----------
+function createCanvasLayer(width, height, zIndex=0){
+  const c = document.createElement('canvas');
+  c.width = width; c.height = height;
+  c.className = 'layer-canvas';
+  c.style.zIndex = zIndex;
+  c.style.left = '0'; c.style.top = '0';
+  c.style.width = '100%'; c.style.height = '100%';
+  c.style.pointerEvents = 'auto';
+  return c;
+}
+
+function addDrawingLayer(){
+  // ensure only one drawing layer (topmost by default)
+  const existing = state.layers.find(l=>l.type==='drawing');
+  if(existing) return existing;
+  const canvas = createCanvasLayer(state.width, state.height, 10);
+  canvas.style.pointerEvents = 'auto';
+  const ctx = canvas.getContext('2d', {alpha:true});
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const layer = { id: makeId('d'), type:'drawing', canvas, ctx, visible:true, order: 1000, meta:{} };
+  // attach events for drawing
+  attachDrawingEvents(layer);
+  state.layers.push(layer);
+  sortAndRenderLayers();
+  setActiveLayer(layer.id);
+  return layer;
+}
+
+function addImageLayer(img, opts={name:'Image', x:0,y:0,w:null,h:null}){
+  const canvas = createCanvasLayer(state.width, state.height, 5);
+  const ctx = canvas.getContext('2d', {alpha:true});
+  // store image and transform meta
+  const layer = {
+    id: makeId('i'),
+    type:'image',
+    canvas,
+    ctx,
+    visible:true,
+    order: state.layers.length>0 ? Math.max(...state.layers.map(l=>l.order))+1 : 1,
+    meta: {
+      img,
+      name: opts.name || 'Image',
+      x: opts.x || state.width/4,
+      y: opts.y || state.height/4,
+      w: opts.w || (img.width * Math.min(0.6, state.width/img.width)),
+      h: opts.h || (img.height * Math.min(0.6, state.height/img.height)),
+      thumb: img.src
+    }
+  };
+  // initial draw
+  drawImageLayer(layer);
+  // attach layer mouse events for move/resize
+  attachImageLayerEvents(layer);
+  state.layers.push(layer);
+  sortAndRenderLayers();
+  renderLayersList();
+  setActiveLayer(layer.id);
+  return layer;
+}
+
+function drawImageLayer(layer){
+  const {ctx, canvas, meta, visible} = layer;
+  // clear
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(!visible) return;
+  // draw image at meta.x,y with meta.w,h
+  ctx.drawImage(meta.img, meta.x, meta.y, meta.w, meta.h);
+  // draw resize handles if active
+  if(state.activeLayerId===layer.id){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(124,58,237,0.9)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(meta.x-2, meta.y-2, meta.w+4, meta.h+4);
+    // handles
+    const hs = 10;
+    const handles = [
+      [meta.x, meta.y],
+      [meta.x+meta.w, meta.y],
+      [meta.x+meta.w, meta.y+meta.h],
+      [meta.x, meta.y+meta.h]
+    ];
+    handles.forEach(h=>{
+      ctx.fillStyle = 'white';
+      ctx.fillRect(h[0]-hs/2, h[1]-hs/2, hs, hs);
+      ctx.strokeStyle='rgba(0,0,0,0.4)'; ctx.strokeRect(h[0]-hs/2, h[1]-hs/2, hs, hs);
+    });
+    ctx.restore();
+  }
+}
+
+// redraws all image layers (not drawing layer)
+function redrawImageLayers(){
+  state.layers.filter(l=>l.type==='image').forEach(drawImageLayer);
+}
+
+// ---------- Events & Interactions ----------
+function attachDrawingEvents(layer){
+  const canvas = layer.canvas;
+  const ctx = layer.ctx;
+  let currentStroke = null;
+
+  function getPointer(e){
+    if(e.touches) {
+      const t = e.touches[0];
+      return {x: (t.clientX - canvas.getBoundingClientRect().left) * (canvas.width / canvas.clientWidth),
+              y: (t.clientY - canvas.getBoundingClientRect().top) * (canvas.height / canvas.clientHeight)};
+    } else {
+      return {x: (e.clientX - canvas.getBoundingClientRect().left) * (canvas.width / canvas.clientWidth),
+              y: (e.clientY - canvas.getBoundingClientRect().top) * (canvas.height / canvas.clientHeight)};
+    }
+  }
+
+  function start(e){
+    if(state.tool==='pen' || state.tool==='eraser' || state.tool==='rect' || state.tool==='circle'){
+      e.preventDefault(); state.isPointerDown=true;
+      const p = getPointer(e);
+      currentStroke = {tool: state.tool, color: state.tool==='eraser' ? '#ffffff00' : state.color, size: state.size, points:[p], rect:null, circle:null};
+      if(state.tool==='rect' || state.tool==='circle'){
+        currentStroke.start = p;
+      }
+    }
+  }
+  function move(e){
+    if(!state.isPointerDown || !currentStroke) return;
+    const p = getPointer(e);
+    if(state.tool==='pen' || state.tool==='eraser'){
+      const prev = currentStroke.points[currentStroke.points.length-1];
+      currentStroke.points.push(p);
+      // draw incremental
+      ctx.save();
+      ctx.globalCompositeOperation = state.tool==='eraser' ? 'destination-out' : 'source-over';
+      ctx.strokeStyle = currentStroke.color;
+      ctx.lineWidth = currentStroke.size;
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      ctx.restore();
+    } else if(state.tool==='rect' || state.tool==='circle'){
+      // redraw by restoring top of drawing layer (we'll semi-perform by re-rendering current drawing layer's temp)
+      // Clear top? We'll redraw from existing history then overlay preview
+      redrawDrawingFromHistory();
+      const s = currentStroke.start;
+      const w = p.x - s.x, h = p.y - s.y;
+      ctx.save();
+      ctx.strokeStyle = currentStroke.color;
+      ctx.lineWidth = currentStroke.size;
+      ctx.setLineDash([6,4]);
+      if(state.tool==='rect'){
+        ctx.strokeRect(s.x, s.y, w, h);
+      } else {
+        // circle as ellipse fitting box
+        ctx.beginPath();
+        ctx.ellipse(s.x + w/2, s.y + h/2, Math.abs(w/2), Math.abs(h/2), 0, 0, Math.PI*2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      currentStroke.rect = {x:s.x,y:s.y,w,h};
+    }
+  }
+  function end(e){
+    if(!currentStroke) return;
+    if(state.tool==='pen' || state.tool==='eraser'){
+      // push stroke to history
+      state.drawingHistory.push(currentStroke);
+      state.redoStack = [];
+    } else if(state.tool==='rect' || state.tool==='circle'){
+      // draw final shape and push history
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = currentStroke.color;
+      ctx.lineWidth = currentStroke.size;
+      ctx.setLineDash([]);
+      if(state.tool==='rect'){
+        ctx.strokeRect(currentStroke.rect.x, currentStroke.rect.y, currentStroke.rect.w, currentStroke.rect.h);
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(currentStroke.rect.x + currentStroke.rect.w/2, currentStroke.rect.y + currentStroke.rect.h/2,
+                    Math.abs(currentStroke.rect.w/2), Math.abs(currentStroke.rect.h/2), 0, 0, Math.PI*2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      state.drawingHistory.push(currentStroke);
+      state.redoStack = [];
+    }
+    currentStroke = null;
+    state.isPointerDown=false;
+  }
+
+  canvas.addEventListener('pointerdown', start);
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+
+  // touch fallback
+  canvas.addEventListener('touchstart', start, {passive:false});
+  canvas.addEventListener('touchmove', move, {passive:false});
+  canvas.addEventListener('touchend', end);
+
+}
+
+function redrawDrawingFromHistory(){
+  const drawLayer = state.layers.find(l=>l.type==='drawing');
+  if(!drawLayer) return;
+  const ctx = drawLayer.ctx;
+  ctx.clearRect(0,0,drawLayer.canvas.width, drawLayer.canvas.height);
+  for(const stroke of state.drawingHistory){
+    ctx.save();
+    if(stroke.tool==='eraser') ctx.globalCompositeOperation='destination-out'; else ctx.globalCompositeOperation='source-over';
+    ctx.strokeStyle = stroke.color;
+    ctx.lineWidth = stroke.size;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if(stroke.tool==='pen' || stroke.tool==='eraser'){
+      ctx.beginPath();
+      const p0 = stroke.points[0];
+      ctx.moveTo(p0.x, p0.y);
+      for(let i=1;i<stroke.points.length;i++){
+        const p = stroke.points[i];
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    } else if(stroke.tool==='rect'){
+      ctx.setLineDash([]);
+      ctx.strokeRect(stroke.rect.x, stroke.rect.y, stroke.rect.w, stroke.rect.h);
+    } else if(stroke.tool==='circle'){
+      ctx.beginPath();
+      ctx.ellipse(stroke.rect.x + stroke.rect.w/2, stroke.rect.y + stroke.rect.h/2,
+                  Math.abs(stroke.rect.w/2), Math.abs(stroke.rect.h/2), 0, 0, Math.PI*2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// ---------- Image layer dragging & resizing ----------
+function attachImageLayerEvents(layer){
+  const canvas = layer.canvas;
+  let dragging = false, resizing = false, resizeCorner = null;
+  let dragOffset = {x:0,y:0};
+  function getPointer(e){
+    if(e.touches) {
+      const t = e.touches[0];
+      return {x: (t.clientX - canvas.getBoundingClientRect().left) * (canvas.width / canvas.clientWidth),
+              y: (t.clientY - canvas.getBoundingClientRect().top) * (canvas.height / canvas.clientHeight)};
+    } else {
+      return {x: (e.clientX - canvas.getBoundingClientRect().left) * (canvas.width / canvas.clientWidth),
+              y: (e.clientY - canvas.getBoundingClientRect().top) * (canvas.height / canvas.clientHeight)};
+    }
+  }
+  function isOnHandle(layer, p){
+    const m = layer.meta;
+    const handles = [
+      {name:'tl',x:m.x,y:m.y},
+      {name:'tr',x:m.x+m.w,y:m.y},
+      {name:'br',x:m.x+m.w,y:m.y+m.h},
+      {name:'bl',x:m.x,y:m.y+m.h}
+    ];
+    for(const h of handles){
+      const dx = Math.abs(p.x - h.x), dy = Math.abs(p.y - h.y);
+      if(dx<=10 && dy<=10) return h.name;
+    }
+    return null;
+  }
+  function pointerDown(e){
+    if(state.tool !== 'move') return;
+    const p = getPointer(e);
+    const corner = isOnHandle(layer, p);
+    if(corner){
+      resizing = true; resizeCorner = corner; state.isPointerDown=true; e.preventDefault(); return;
+    }
+    // check inside image bounds
+    const m = layer.meta;
+    if(p.x >= m.x && p.x <= m.x+m.w && p.y >= m.y && p.y <= m.y+m.h){
+      dragging = true; dragOffset.x = p.x - m.x; dragOffset.y = p.y - m.y; state.isPointerDown=true; e.preventDefault();
+      setActiveLayer(layer.id);
+    } else {
+      // click outside: do nothing
+      return;
+    }
+  }
+  function pointerMove(e){
+    if(!dragging && !resizing) return;
+    const p = getPointer(e);
+    const m = layer.meta;
+    if(dragging){
+      m.x = p.x - dragOffset.x;
+      m.y = p.y - dragOffset.y;
+    } else if(resizing){
+      if(resizeCorner==='br'){
+        m.w = Math.max(10, p.x - m.x);
+        m.h = Math.max(10, p.y - m.y);
+      } else if(resizeCorner==='tr'){
+        const newW = Math.max(10, p.x - m.x);
+        m.h = Math.max(10, (m.y + m.h) - p.y);
+        m.y = Math.min(m.y + m.h - m.h, p.y);
+        m.w = newW;
+      } else if(resizeCorner==='tl'){
+        const oldX = m.x;
+        m.x = p.x;
+        m.w = Math.max(10, oldX + m.w - m.x);
+        const oldY = m.y;
+        m.y = p.y;
+        m.h = Math.max(10, oldY + m.h - m.y);
+      } else if(resizeCorner==='bl'){
+        m.x = p.x;
+        m.w = Math.max(10, (m.x + m.w) - p.x);
+        m.h = Math.max(10, p.y - m.y);
+      }
+    }
+    redrawImageLayers();
+  }
+  function pointerUp(e){
+    dragging = false; resizing=false; state.isPointerDown=false;
+  }
+
+  canvas.addEventListener('pointerdown', pointerDown);
+  window.addEventListener('pointermove', pointerMove);
+  window.addEventListener('pointerup', pointerUp);
+  canvas.addEventListener('touchstart', pointerDown, {passive:false});
+  canvas.addEventListener('touchmove', pointerMove, {passive:false});
+  canvas.addEventListener('touchend', pointerUp);
+}
+
+// ---------- Layer management & UI ----------
+function sortAndRenderLayers(){
+  state.layers.sort((a,b)=>a.order-b.order);
+  // reattach canvases to stage in order
+  stage.innerHTML = '';
+  state.layers.forEach(l=>{
+    if(l.visible) l.canvas.style.display = '';
+    else l.canvas.style.display = 'none';
+    stage.appendChild(l.canvas);
+  });
+  renderLayersList();
+}
+
+function renderLayersList(){
+  layersListEl.innerHTML = '';
+  // show from top to bottom (reverse order so topmost displayed first)
+  const list = [...state.layers].sort((a,b)=>b.order-a.order);
+  list.forEach(layer=>{
+    const el = createLayerEl(layer);
+    if(state.activeLayerId===layer.id) el.classList.add('active');
+    el.addEventListener('click', (ev)=>{
+      if(ev.target.tagName.toLowerCase()==='input') return;
+      setActiveLayer(layer.id);
+    });
+    const chk = el.querySelector('input[type="checkbox"]');
+    chk.addEventListener('change', (e)=>{
+      const id = e.target.dataset.id;
+      const l = state.layers.find(x=>x.id===id);
+      if(l){ l.visible = e.target.checked; if(l.type==='image') drawImageLayer(l); sortAndRenderLayers(); }
+    });
+    layersListEl.appendChild(el);
+  });
+}
+
+function setActiveLayer(id){
+  state.activeLayerId = id;
+  // highlight active
+  renderLayersList();
+  // redraw image layers to show handles
+  redrawImageLayers();
+}
+
+// ---------- built-in templates ----------
+function createBuiltInImage(kind){
+  const c = document.createElement('canvas');
+  c.width = state.width; c.height = state.height;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillStyle = '#f3f4f6';
+  if(kind==='grid'){
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0,0,c.width,c.height);
+    ctx.strokeStyle = '#e6eaf2';
+    for(let x=0;x<=c.width;x+=40){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,c.height); ctx.stroke(); }
+    for(let y=0;y<=c.height;y+=40){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(c.width,y); ctx.stroke(); }
+  } else if(kind==='card'){
+    const pad=48;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(pad,pad,c.width-pad*2,c.height-pad*2);
+    ctx.fillStyle = '#eef2ff';
+    ctx.fillRect(pad+24,pad+24,300,160);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(pad+24+320,pad+24,200,100);
+    ctx.fillStyle = '#c7d2fe';
+    ctx.fillRect(pad+24,pad+220,480,160);
+    ctx.fillStyle = '#000';
+    ctx.font = '24px sans-serif';
+    ctx.fillText('Card layout template', pad+24, pad+220);
+  } else if(kind==='poster'){
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0,0,c.width,c.height);
+    ctx.fillStyle = '#0f1724';
+    ctx.fillRect(60,60,c.width-120,c.height-120);
+    ctx.fillStyle = '#fff';
+    ctx.font='bold 56px sans-serif';
+    ctx.fillText('Poster Template', 120, 200);
+  }
+  const img = new Image();
+  img.src = c.toDataURL('image/png');
+  return img;
+}
+
+// ---------- File import ----------
+$('#add-template').addEventListener('click', ()=>{
+  const f = $('#tmpl-file').files[0];
+  const built = $('#builtin-select').value;
+  if(f){
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = ()=> addImageLayer(img, {name: f.name});
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(f);
+    $('#tmpl-file').value='';
+    $('#builtin-select').value='';
+  } else if(built){
+    const img = createBuiltInImage(built);
+    img.onload = ()=> addImageLayer(img, {name: built});
+    $('#builtin-select').value='';
+  } else {
+    alert('Choose a built-in template or upload a file first.');
+  }
+});
+
+// wire file input trigger on stage doubleclick for convenience
+stage.addEventListener('dblclick', ()=> $('#tmpl-file').click());
+
+// ---------- buttons & controls ----------
+$('#tool-pen').addEventListener('click', ()=> setTool('pen'));
+$('#tool-eraser').addEventListener('click', ()=> setTool('eraser'));
+$('#tool-rect').addEventListener('click', ()=> setTool('rect'));
+$('#tool-circle').addEventListener('click', ()=> setTool('circle'));
+$('#tool-move').addEventListener('click', ()=> setTool('move'));
+$('#tool-select').addEventListener('click', ()=> setTool('select'));
+
+function setTool(t){
+  state.tool = t;
+  // update UI highlight
+  $$('.tools button').forEach(b=>b.style.outline='none');
+  const el = document.getElementById('tool-'+t);
+  if(el) el.style.outline = '2px solid rgba(124,58,237,0.25)';
+  // if drawing tool ensure drawing layer exists
+  if(t==='pen' || t==='eraser' || t==='rect' || t==='circle') addDrawingLayer();
+}
+$('#color').addEventListener('change', e=> state.color = e.target.value);
+$('#size').addEventListener('input', e=> { state.size = +e.target.value; $('#size-val').textContent = e.target.value; });
+
+// Undo / Redo (drawing only)
+$('#undo').addEventListener('click', ()=>{
+  const s = state.drawingHistory.pop();
+  if(s) state.redoStack.push(s);
+  redrawDrawingFromHistory();
+});
+$('#redo').addEventListener('click', ()=>{
+  const s = state.redoStack.pop();
+  if(s) state.drawingHistory.push(s);
+  redrawDrawingFromHistory();
+});
+$('#clear').addEventListener('click', ()=>{
+  state.drawingHistory = []; state.redoStack = [];
+  redrawDrawingFromHistory();
+});
+
+// layer commands
+$('#bring-up').addEventListener('click', ()=>{
+  const id = state.activeLayerId; if(!id) return;
+  const idx = state.layers.findIndex(l=>l.id===id);
+  if(idx<0 || idx===state.layers.length-1) return;
+  const [layer] = state.layers.splice(idx,1);
+  state.layers.splice(idx+1,0,layer);
+  // update orders
+  state.layers.forEach((l,i)=>l.order=i);
+  sortAndRenderLayers();
+});
+$('#send-down').addEventListener('click', ()=>{
+  const id = state.activeLayerId; if(!id) return;
+  const idx = state.layers.findIndex(l=>l.id===id);
+  if(idx<=0) return;
+  const [layer] = state.layers.splice(idx,1);
+  state.layers.splice(idx-1,0,layer);
+  state.layers.forEach((l,i)=>l.order=i);
+  sortAndRenderLayers();
+});
+$('#hide-toggle').addEventListener('click', ()=>{
+  const id = state.activeLayerId; if(!id) return;
+  const l = state.layers.find(x=>x.id===id); if(!l) return;
+  l.visible = !l.visible; if(l.type==='image') drawImageLayer(l);
+  sortAndRenderLayers();
+});
+$('#delete-layer').addEventListener('click', ()=>{
+  const id = state.activeLayerId; if(!id) return;
+  const idx = state.layers.findIndex(x=>x.id===id); if(idx<0) return;
+  state.layers.splice(idx,1);
+  state.activeLayerId = state.layers.length?state.layers[state.layers.length-1].id:null;
+  sortAndRenderLayers();
+});
+
+// export
+$('#export-png').addEventListener('click', ()=>{
+  // compose all layers into an offscreen canvas
+  const out = document.createElement('canvas');
+  out.width=state.width; out.height=state.height;
+  const ctx = out.getContext('2d');
+  // white background
+  ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,out.width,out.height);
+  // draw image layers by order
+  const drawOrder = [...state.layers].sort((a,b)=>a.order-b.order);
+  for(const l of drawOrder){
+    if(!l.visible) continue;
+    if(l.type==='image'){
+      ctx.drawImage(l.meta.img, l.meta.x, l.meta.y, l.meta.w, l.meta.h);
+    } else if(l.type==='drawing'){
+      ctx.drawImage(l.canvas, 0,0);
+    }
+  }
+  const url = out.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = url; a.download = 'design.png'; a.click();
+});
+
+// Save / Load into localStorage
+$('#save-template').addEventListener('click', ()=>{
+  try{
+    // create serializable data of layers: for image layers save dataURL
+    const data = state.layers.map(l=>{
+      if(l.type==='image'){
+        // create dataURL for the image (we already have dataURL in meta.thumb or meta.img.src)
+        return {type:'image', meta:{src: l.meta.img.src, x:l.meta.x, y:l.meta.y, w:l.meta.w, h:l.meta.h, name:l.meta.name}};
+      } else {
+        // drawing: save drawing canvas
+        return {type:'drawing', meta:{dataURL: l.canvas.toDataURL('image/png')}}
+      }
+    });
+    localStorage.setItem('designer_template_v1', JSON.stringify({w:state.width,h:state.height,data}));
+    alert('Template saved in localStorage.');
+  }catch(err){ console.error(err); alert('Save failed: '+err.message); }
+});
+
+$('#load-template').addEventListener('click', ()=>{
+  const raw = localStorage.getItem('designer_template_v1');
+  if(!raw){ alert('No template saved in localStorage'); return; }
+  try{
+    const parsed = JSON.parse(raw);
+    // wipe current
+    state.layers = [];
+    // recreate
+    (async ()=>{
+      for(const item of parsed.data){
+        if(item.type==='image'){
+          await new Promise(res=>{
+            const img = new Image();
+            img.onload = ()=>{ addImageLayer(img, {name:item.meta.name, x:item.meta.x, y:item.meta.y, w:item.meta.w, h:item.meta.h}); res(); }
+            img.src = item.meta.src;
+          });
+        } else if(item.type==='drawing'){
+          // create drawing layer and draw image into it
+          await new Promise(res=>{
+            const img = new Image();
+            img.onload = ()=>{ const dl = addDrawingLayer(); dl.ctx.drawImage(img,0,0); res(); }
+            img.src = item.meta.dataURL;
+          });
+        }
+      }
+      sortAndRenderLayers();
+    })();
+  }catch(err){ console.error(err); alert('Load failed: '+err.message); }
+});
+
+// keyboard shortcuts
+window.addEventListener('keydown', (e)=>{
+  const ctrl = e.ctrlKey || e.metaKey;
+  if(ctrl && e.key.toLowerCase()==='z'){ e.preventDefault(); $('#undo').click(); }
+  if((ctrl && e.key.toLowerCase()==='y') || (ctrl && e.shiftKey && e.key.toLowerCase()==='z')){ e.preventDefault(); $('#redo').click(); }
+});
+
+// Stage focus to catch keys
+stage.addEventListener('click', ()=> stage.focus());
+
+// initialize
+function init(){
+  // initial canvas size
+  // create drawing layer
+  addDrawingLayer();
+  // create one sample image template to demonstrate
+  const img = createBuiltInImage('grid');
+  img.onload = ()=> addImageLayer(img, {name:'Grid Template', x:20, y:20, w:600, h:360});
+  setTool('pen');
+}
+
+init();
+</script>
+</body>
+</html>
